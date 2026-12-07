@@ -87,11 +87,11 @@ powershell -ExecutionPolicy Bypass -File tools/pack-archives.ps1
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools/pack-archives.ps1 `
-  -Owner Kristen34-tech -Tag v1.7.10-1
+  -Owner kristens1zp-creator -Tag v1.7.10-1
 ```
 
 `dist/manifest.json` будет ссылаться на
-`https://github.com/Kristen34-tech/launcher-contamination/releases/download/v1.7.10-1/...`.
+`https://github.com/kristens1zp-creator/launcher-contamination/releases/download/v1.7.10-1/...`.
 
 Сейчас в `pack/jre` распакован **Temurin JRE 8u514-b01 (x64)**; лицензии и
 `legal/` включены в архив.

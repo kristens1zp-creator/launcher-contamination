@@ -6,7 +6,7 @@
     powershell -ExecutionPolicy Bypass -File tools/pack-archives.ps1
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File tools/pack-archives.ps1 -Owner Kristen34-tech -Tag v1.7.10-1
+    powershell -ExecutionPolicy Bypass -File tools/pack-archives.ps1 -Owner kristens1zp-creator -Tag v1.7.10-1
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File tools/pack-archives.ps1 -SkipClient
