@@ -19,12 +19,16 @@ public static class SettingsStore
     {
         try
         {
-            if (!File.Exists(AppPaths.SettingsFile))
+            var path = File.Exists(AppPaths.SettingsFile)
+                ? AppPaths.SettingsFile
+                : AppPaths.LegacySettingsFile;
+
+            if (!File.Exists(path))
             {
                 return new Settings();
             }
 
-            var json = File.ReadAllText(AppPaths.SettingsFile);
+            var json = File.ReadAllText(path);
             var settings = JsonSerializer.Deserialize<Settings>(json, JsonOptions);
             if (settings is null)
             {
@@ -33,9 +37,13 @@ public static class SettingsStore
 
             settings.Nickname = (settings.Nickname ?? string.Empty).Trim();
             settings.InstallDir = (settings.InstallDir ?? string.Empty).Trim();
-            settings.RamGb = settings.RamGb is >= AppConfig.MinRamGb and <= AppConfig.MaxRamGb
-                ? settings.RamGb
-                : AppConfig.DefaultRamGb;
+
+            var maxRam = RamPolicy.Max(HardwareInfo.TotalRamGb);
+            settings.RamGb = Math.Clamp(settings.RamGb, AppConfig.MinRamGb, maxRam);
+            if (settings.RamAuto)
+            {
+                settings.RamGb = RamPolicy.Recommend(HardwareInfo.TotalRamGb);
+            }
             if (!Enum.IsDefined(settings.AfterLaunch))
             {
                 settings.AfterLaunch = AfterLaunchAction.Close;

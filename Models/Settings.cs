@@ -12,6 +12,9 @@ public sealed class Settings
     [JsonPropertyName("ram_gb")]
     public int RamGb { get; set; } = AppConfig.DefaultRamGb;
 
+    [JsonPropertyName("ram_auto")]
+    public bool RamAuto { get; set; } = true;
+
     [JsonPropertyName("install_dir")]
     public string InstallDir { get; set; } = string.Empty;
 

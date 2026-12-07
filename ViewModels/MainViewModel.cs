@@ -24,15 +24,20 @@ public sealed class MainViewModel : ObservableObject
     private LauncherPage _page = LauncherPage.Play;
     private AfterLaunchAction _afterLaunch;
 
+    private readonly int _totalRamGb;
+
     private string _nickname;
     private string _nicknameError = string.Empty;
     private double _ramGb;
+    private bool _ramAuto;
     private double _progressValue;
     private string _statusText = "Подготовка…";
     private string _errorText = string.Empty;
     private string _warningText = string.Empty;
     private bool _isBusy = true;
     private bool _isReady;
+    private bool _progressVisible;
+    private OperationPhase _phase = OperationPhase.Checking;
 
     private string? _pendingInstallDir;
     private string _pendingInstallInfo = string.Empty;
@@ -43,9 +48,11 @@ public sealed class MainViewModel : ObservableObject
     public MainViewModel()
     {
         _settings = SettingsStore.Load();
+        _totalRamGb = HardwareInfo.TotalRamGb;
         var initialInstallDir = ResolveInitialInstallDir();
         _nickname = _settings.Nickname.Trim();
-        _ramGb = _settings.RamGb;
+        _ramAuto = _settings.RamAuto;
+        _ramGb = _ramAuto ? RamPolicy.Recommend(_totalRamGb) : _settings.RamGb;
         _afterLaunch = _settings.AfterLaunch;
 
         _paths = new GamePaths(initialInstallDir);
@@ -56,11 +63,11 @@ public sealed class MainViewModel : ObservableObject
             SaveSettings();
         }
 
-        PlayCommand = new AsyncRelayCommand(PlayAsync, () => CanPlay);
-        RetryCommand = new AsyncRelayCommand(PrepareAsync, () => !IsBusy);
+        PrimaryCommand = new AsyncRelayCommand(PrimaryAsync, () => CanPrimary);
+        RetryCommand = new AsyncRelayCommand(CheckAsync, () => !IsBusy);
         ConfirmInstallDirCommand = new AsyncRelayCommand(
             ConfirmInstallDirAsync,
-            () => HasPendingInstallDir && !IsBusy);
+            () => HasPendingInstallDir && !IsBusy && _gameProcess is null);
         CancelInstallDirCommand = new AsyncRelayCommand(CancelPendingInstallDirAsync);
         OpenInstallDirCommand = new AsyncRelayCommand(OpenInstallDirAsync);
         ResetInstallDirCommand = new AsyncRelayCommand(
@@ -70,17 +77,17 @@ public sealed class MainViewModel : ObservableObject
                 return Task.CompletedTask;
             },
             () => CanChangeInstallDir);
-        CreateShortcutCommand = new AsyncRelayCommand(CreateShortcutAsync, () => !IsBusy);
+        CreateShortcutCommand = new AsyncRelayCommand(CreateShortcutAsync, () => CanCreateShortcut);
 
         ValidateNickname();
-        _prepareTask = PrepareAsync();
+        _prepareTask = CheckAsync();
     }
 
     public event EventHandler? HideRequested;
 
     public event EventHandler? GameExited;
 
-    public AsyncRelayCommand PlayCommand { get; }
+    public AsyncRelayCommand PrimaryCommand { get; }
 
     public AsyncRelayCommand RetryCommand { get; }
 
@@ -132,7 +139,12 @@ public sealed class MainViewModel : ObservableObject
         get => _ramGb;
         set
         {
-            var next = Math.Clamp(Math.Round(value), AppConfig.MinRamGb, AppConfig.MaxRamGb);
+            if (_ramAuto)
+            {
+                return;
+            }
+
+            var next = Math.Clamp(Math.Round(value), AppConfig.MinRamGb, RamMax);
             if (Math.Abs(_ramGb - next) < 0.01)
             {
                 return;
@@ -141,11 +153,49 @@ public sealed class MainViewModel : ObservableObject
             _ramGb = next;
             OnPropertyChanged();
             OnPropertyChanged(nameof(RamLabel));
+            OnPropertyChanged(nameof(RamAutoHint));
             SaveSettings();
         }
     }
 
     public string RamLabel => (int)_ramGb + " ГБ";
+
+    public bool RamAuto
+    {
+        get => _ramAuto;
+        set
+        {
+            if (_ramAuto == value)
+            {
+                return;
+            }
+
+            _ramAuto = value;
+            if (value)
+            {
+                _ramGb = RamPolicy.Recommend(_totalRamGb);
+            }
+
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CanEditRam));
+            OnPropertyChanged(nameof(RamGb));
+            OnPropertyChanged(nameof(RamLabel));
+            OnPropertyChanged(nameof(RamAutoHint));
+            SaveSettings();
+        }
+    }
+
+    public bool CanEditRam => !_ramAuto;
+
+    public double RamMax => RamPolicy.Max(_totalRamGb);
+
+    public string RamMaxLabel => (int)RamMax + " ГБ";
+
+    public string TotalRamText => "Всего ОЗУ: " + _totalRamGb + " ГБ";
+
+    public string RamAutoHint => _ramAuto
+        ? "Рекомендуем " + (int)_ramGb + " ГБ из " + _totalRamGb + " ГБ"
+        : "Объём можно менять ползунком";
 
     public bool IsPlayPage
     {
@@ -209,7 +259,7 @@ public sealed class MainViewModel : ObservableObject
 
     public string InstallDirDisplay => _paths.Root;
 
-    public bool CanChangeInstallDir => !IsBusy;
+    public bool CanChangeInstallDir => !IsBusy && _gameProcess is null;
 
     public string? PendingInstallDir => _pendingInstallDir;
 
@@ -224,7 +274,7 @@ public sealed class MainViewModel : ObservableObject
 
     public bool HasInstallDirError => _installDirError.Length > 0;
 
-    public bool CanCreateShortcut => !IsBusy;
+    public bool CanCreateShortcut => !IsBusy && _gameProcess is null;
 
     public double ProgressValue
     {
@@ -307,7 +357,11 @@ public sealed class MainViewModel : ObservableObject
 
     public bool CanPlay => IsReady && !IsBusy && _gameProcess is null && IsNicknameValid;
 
-    public string PlayButtonText
+    public bool CanPrimary =>
+        !IsBusy && _gameProcess is null &&
+        (IsReady ? IsNicknameValid : _pipeline.Manifest is not null);
+
+    public string PrimaryButtonText
     {
         get
         {
@@ -316,8 +370,36 @@ public sealed class MainViewModel : ObservableObject
                 return "ИГРА ЗАПУЩЕНА";
             }
 
-            return IsBusy && IsReady ? "ЗАПУСК…" : "ЗАПУСТИТЬ";
+            if (IsBusy)
+            {
+                return _phase switch
+                {
+                    OperationPhase.Checking => "ПРОВЕРКА…",
+                    OperationPhase.Downloading => "СКАЧИВАНИЕ…",
+                    OperationPhase.Updating => "ОБНОВЛЕНИЕ…",
+                    OperationPhase.Launching => "ЗАПУСК…",
+                    OperationPhase.Moving => "ПЕРЕНОС…",
+                    _ => "ПОДОЖДИТЕ…",
+                };
+            }
+
+            if (IsReady)
+            {
+                return "ЗАПУСТИТЬ";
+            }
+
+            return _pipeline.UpdateAvailable ? "ОБНОВИТЬ" : "СКАЧАТЬ";
         }
+    }
+
+    public bool IsSettingsTabEnabled => _gameProcess is null;
+
+    public bool IsNicknameLocked => _gameProcess is not null;
+
+    public bool IsProgressVisible
+    {
+        get => _progressVisible;
+        private set => SetProperty(ref _progressVisible, value);
     }
 
     public string GameDirectory => _paths.Client;
@@ -366,7 +448,24 @@ public sealed class MainViewModel : ObservableObject
         RequestInstallDir(AppPaths.DefaultInstallRoot);
     }
 
-    private async Task PrepareAsync()
+    private async Task PrimaryAsync()
+    {
+        if (!CanPrimary)
+        {
+            return;
+        }
+
+        if (IsReady)
+        {
+            await PlayAsync();
+        }
+        else
+        {
+            await DownloadAsync();
+        }
+    }
+
+    private async Task CheckAsync()
     {
         _prepareCts?.Cancel();
         _prepareCts?.Dispose();
@@ -374,24 +473,28 @@ public sealed class MainViewModel : ObservableObject
         var cts = new CancellationTokenSource();
         _prepareCts = cts;
 
+        _phase = OperationPhase.Checking;
         IsBusy = true;
         IsReady = false;
         ErrorText = string.Empty;
         WarningText = string.Empty;
         ProgressValue = 0;
+        IsProgressVisible = true;
         StatusText = "Проверка обновлений…";
 
         var progress = new DispatcherProgress(UpdateProgress);
 
         try
         {
-            await _pipeline.PrepareAsync(progress, cts.Token);
+            await _pipeline.CheckAsync(progress, cts.Token);
             ProgressValue = 100;
-            IsReady = true;
+            IsReady = _pipeline.IsReady;
             WarningText = CombineWarnings(_installDirWarning, _pipeline.Warning);
-            StatusText = string.IsNullOrWhiteSpace(_pipeline.Warning)
-                ? "Готово к запуску"
-                : "Готово (без проверки обновлений)";
+            StatusText = _pipeline.IsReady
+                ? (string.IsNullOrWhiteSpace(_pipeline.Warning)
+                    ? "Готово к запуску"
+                    : "Готово (без проверки обновлений)")
+                : (_pipeline.UpdateAvailable ? "Доступно обновление клиента" : "Клиент не установлен");
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -400,15 +503,67 @@ public sealed class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             ErrorText = ex is LauncherException ? ex.Message : "Ошибка: " + ex.Message;
-            StatusText = "Не удалось подготовить игру";
+            StatusText = "Не удалось проверить обновления";
             ProgressValue = 0;
         }
         finally
         {
+            IsProgressVisible = false;
             if (ReferenceEquals(_prepareCts, cts))
             {
                 IsBusy = false;
             }
+
+            RefreshState();
+        }
+    }
+
+    private async Task DownloadAsync()
+    {
+        _prepareCts?.Cancel();
+        _prepareCts?.Dispose();
+
+        var cts = new CancellationTokenSource();
+        _prepareCts = cts;
+
+        var isUpdate = _pipeline.UpdateAvailable;
+        _phase = isUpdate ? OperationPhase.Updating : OperationPhase.Downloading;
+        IsBusy = true;
+        ErrorText = string.Empty;
+        WarningText = _installDirWarning;
+        ProgressValue = 0;
+        IsProgressVisible = true;
+        StatusText = isUpdate ? "Обновление клиента…" : "Скачивание клиента…";
+
+        var progress = new DispatcherProgress(UpdateProgress);
+
+        try
+        {
+            await _pipeline.DownloadAsync(progress, cts.Token);
+            ProgressValue = 100;
+            IsReady = true;
+            WarningText = CombineWarnings(_installDirWarning, _pipeline.Warning);
+            StatusText = "Готово к запуску";
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            StatusText = "Отменено";
+        }
+        catch (Exception ex)
+        {
+            ErrorText = ex is LauncherException ? ex.Message : "Ошибка: " + ex.Message;
+            StatusText = isUpdate ? "Не удалось обновить клиент" : "Не удалось скачать клиент";
+            ProgressValue = 0;
+        }
+        finally
+        {
+            IsProgressVisible = false;
+            if (ReferenceEquals(_prepareCts, cts))
+            {
+                IsBusy = false;
+            }
+
+            RefreshState();
         }
     }
 
@@ -422,6 +577,7 @@ public sealed class MainViewModel : ObservableObject
         var target = _pendingInstallDir;
         var source = _paths;
 
+        _phase = OperationPhase.Moving;
         IsBusy = true;
         ErrorText = string.Empty;
         WarningText = string.Empty;
@@ -439,6 +595,11 @@ public sealed class MainViewModel : ObservableObject
             {
             }
         }
+
+        // Отменённая проверка могла снять IsBusy — перенос всё ещё выполняется.
+        _phase = OperationPhase.Moving;
+        IsBusy = true;
+        IsProgressVisible = true;
 
         StatusText = "Перенос папки игры…";
         ProgressValue = 0;
@@ -466,7 +627,7 @@ public sealed class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(GameDirectory));
             NotifyInstallDirState();
 
-            _prepareTask = PrepareAsync();
+            _prepareTask = CheckAsync();
             await _prepareTask;
         }
         catch (Exception ex)
@@ -474,6 +635,7 @@ public sealed class MainViewModel : ObservableObject
             ErrorText = ex is LauncherException ? ex.Message : "Не удалось перенести папку: " + ex.Message;
             StatusText = "Ошибка переноса";
             ProgressValue = 0;
+            IsProgressVisible = false;
             IsBusy = false;
         }
     }
@@ -527,10 +689,12 @@ public sealed class MainViewModel : ObservableObject
             return;
         }
 
+        _phase = OperationPhase.Launching;
         IsBusy = true;
         ErrorText = string.Empty;
         WarningText = _installDirWarning;
         ProgressValue = 15;
+        IsProgressVisible = true;
         StatusText = "Запуск игры…";
 
         try
@@ -551,6 +715,7 @@ public sealed class MainViewModel : ObservableObject
                 CancellationToken.None);
 
             _gameProcess = process;
+            RefreshState();
             process.EnableRaisingEvents = true;
             process.Exited += (_, _) => System.Windows.Application.Current?.Dispatcher.BeginInvoke(
                 new Action(() => OnGameExited(process)));
@@ -578,8 +743,9 @@ public sealed class MainViewModel : ObservableObject
             }
 
             IsBusy = false;
+            IsProgressVisible = false;
             StatusText = _afterLaunch == AfterLaunchAction.Tray
-                ? "Игра запущена. Лаунчер свёрнут в трей"
+                ? "Игра запущена. Лаунчер скрыт в фон"
                 : "Игра запущена";
 
             if (_afterLaunch == AfterLaunchAction.Tray)
@@ -593,6 +759,7 @@ public sealed class MainViewModel : ObservableObject
             ErrorText = ex is LauncherException ? ex.Message : "Ошибка запуска: " + ex.Message;
             StatusText = "Не удалось запустить игру";
             ProgressValue = 0;
+            IsProgressVisible = false;
             IsBusy = false;
         }
     }
@@ -613,6 +780,11 @@ public sealed class MainViewModel : ObservableObject
 
     private void SetPage(LauncherPage page)
     {
+        if (page == LauncherPage.Settings && _gameProcess is not null)
+        {
+            return;
+        }
+
         if (_page == page)
         {
             return;
@@ -706,11 +878,11 @@ public sealed class MainViewModel : ObservableObject
 
         // Старые установки хранили игру в %AppData%\.myserver —
         // не заставляем скачивать клиент и Java заново.
-        if (AppPaths.HasInstallation(AppPaths.ConfigRoot))
+        if (AppPaths.HasInstallation(AppPaths.LegacyConfigRoot))
         {
-            _settings.InstallDir = AppPaths.ConfigRoot;
+            _settings.InstallDir = AppPaths.LegacyConfigRoot;
             _persistResolvedInstallDir = true;
-            return AppPaths.ConfigRoot;
+            return AppPaths.LegacyConfigRoot;
         }
 
         if (TryPrepareInstallRoot(defaultRoot, out var error))
@@ -718,11 +890,11 @@ public sealed class MainViewModel : ObservableObject
             return defaultRoot;
         }
 
-        _settings.InstallDir = AppPaths.ConfigRoot;
+        _settings.InstallDir = AppPaths.FallbackInstallRoot;
         _persistResolvedInstallDir = true;
         _installDirWarning =
             "Нет доступа к папке лаунчера, игра будет храниться в %AppData%\\.myserver. " + error;
-        return AppPaths.ConfigRoot;
+        return AppPaths.FallbackInstallRoot;
     }
 
     private static bool TryPrepareInstallRoot(string path, out string error)
@@ -753,6 +925,7 @@ public sealed class MainViewModel : ObservableObject
         {
             _settings.Nickname = _nickname;
             _settings.RamGb = (int)_ramGb;
+            _settings.RamAuto = _ramAuto;
             _settings.AfterLaunch = _afterLaunch;
             // Пустой install_dir означает «папка рядом с лаунчером»: так portable
             // остаётся portable после переноса папки.
@@ -770,15 +943,28 @@ public sealed class MainViewModel : ObservableObject
     private void RefreshState()
     {
         OnPropertyChanged(nameof(CanPlay));
-        OnPropertyChanged(nameof(PlayButtonText));
+        OnPropertyChanged(nameof(CanPrimary));
+        OnPropertyChanged(nameof(PrimaryButtonText));
+        OnPropertyChanged(nameof(IsSettingsTabEnabled));
+        OnPropertyChanged(nameof(IsNicknameLocked));
         OnPropertyChanged(nameof(ShowRetry));
         OnPropertyChanged(nameof(CanChangeInstallDir));
         OnPropertyChanged(nameof(CanCreateShortcut));
-        PlayCommand.RaiseCanExecuteChanged();
+        PrimaryCommand.RaiseCanExecuteChanged();
         RetryCommand.RaiseCanExecuteChanged();
         ResetInstallDirCommand.RaiseCanExecuteChanged();
         CreateShortcutCommand.RaiseCanExecuteChanged();
         ConfirmInstallDirCommand.RaiseCanExecuteChanged();
+    }
+
+    private enum OperationPhase
+    {
+        None,
+        Checking,
+        Downloading,
+        Updating,
+        Launching,
+        Moving,
     }
 
     private enum LauncherPage

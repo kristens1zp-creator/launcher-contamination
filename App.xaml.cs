@@ -1,4 +1,5 @@
 using System.Windows.Threading;
+using MyLauncher.Core;
 
 namespace MyLauncher;
 
@@ -6,6 +7,7 @@ public partial class App : System.Windows.Application
 {
     protected override void OnStartup(System.Windows.StartupEventArgs e)
     {
+        AppPaths.MigrateLegacyConfig();
         base.OnStartup(e);
 
         ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose;

@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using Microsoft.Win32;
-using MyLauncher.Services;
 using MyLauncher.ViewModels;
 
 namespace MyLauncher;
@@ -11,7 +10,6 @@ namespace MyLauncher;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
-    private readonly TrayService _tray;
 
     public MainWindow()
     {
@@ -20,15 +18,13 @@ public partial class MainWindow : Window
         _viewModel = new MainViewModel();
         DataContext = _viewModel;
 
-        _tray = new TrayService(ShowFromTray, () => System.Windows.Application.Current.Shutdown());
-
-        _viewModel.HideRequested += (_, _) => HideToTray();
+        _viewModel.HideRequested += (_, _) => HideToBackground();
         _viewModel.GameExited += (_, _) =>
         {
-            // Возвращаем окно, если оно было скрыто в трей или свёрнуто.
+            // Возвращаем окно, если оно было скрыто в фон или свёрнуто.
             if (!IsVisible || WindowState == WindowState.Minimized)
             {
-                ShowFromTray();
+                ShowFromBackground();
             }
         };
 
@@ -44,7 +40,6 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _viewModel.Shutdown();
-        _tray.Dispose();
         base.OnClosed(e);
     }
 
@@ -68,16 +63,14 @@ public partial class MainWindow : Window
         }
     }
 
-    private void HideToTray()
+    private void HideToBackground()
     {
-        _tray.Visible = true;
         ShowInTaskbar = false;
         Hide();
     }
 
-    private void ShowFromTray()
+    private void ShowFromBackground()
     {
-        _tray.Visible = false;
         ShowInTaskbar = true;
         Show();
 

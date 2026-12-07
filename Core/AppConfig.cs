@@ -23,7 +23,7 @@ public static class AppConfig
     public const int MinNicknameLength = 3;
     public const int MaxNicknameLength = 16;
 
-    /// <summary>URL манифеста: env-переменная → файл %AppData%\.myserver\manifest.url → константа.</summary>
+    /// <summary>URL манифеста: env-переменная → файл manifest.url в папке config → константа.</summary>
     public static string ResolveManifestUrl()
     {
         var fromEnvironment = Environment.GetEnvironmentVariable(ManifestUrlEnvVar);

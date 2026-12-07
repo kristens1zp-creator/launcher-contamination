@@ -7,9 +7,8 @@ namespace MyLauncher.Services;
 
 public sealed class LaunchPipeline
 {
-    private const double ManifestWeight = 0.05;
     private const double JavaWeight = 0.35;
-    private const double ClientWeight = 0.60;
+    private const double ClientWeight = 0.65;
 
     private readonly GamePaths _paths;
     private readonly ManifestService _manifests;
@@ -31,11 +30,16 @@ public sealed class LaunchPipeline
 
     public bool IsReady { get; private set; }
 
+    /// <summary>Клиент уже есть, но версия устарела или не хватает Java.</summary>
+    public bool UpdateAvailable { get; private set; }
+
     public string? Warning { get; private set; }
 
-    public async Task PrepareAsync(IProgress<StageProgress> progress, CancellationToken cancellationToken)
+    /// <summary>Только проверяет манифест и наличие файлов, ничего не скачивая.</summary>
+    public async Task CheckAsync(IProgress<StageProgress> progress, CancellationToken cancellationToken)
     {
         IsReady = false;
+        UpdateAvailable = false;
         Warning = null;
         Manifest = null;
 
@@ -58,19 +62,49 @@ public sealed class LaunchPipeline
             return;
         }
 
-        progress.Report(new StageProgress(ManifestWeight, "Проверка обновлений…"));
+        var javaPresent = File.Exists(_paths.Javaw);
+        var clientPresent = Directory.Exists(_paths.Client);
+        var versionMatches = string.Equals(
+            _manifests.ReadLocalVersion(),
+            Manifest.ClientVersion!.Trim(),
+            StringComparison.Ordinal);
+
+        if (javaPresent && clientPresent && versionMatches)
+        {
+            progress.Report(new StageProgress(1, "Готово к запуску"));
+            IsReady = true;
+            return;
+        }
+
+        // Если клиент уже лежит на диске — предлагаем обновление, иначе скачивание.
+        UpdateAvailable = clientPresent;
+        progress.Report(new StageProgress(
+            0,
+            UpdateAvailable ? "Доступно обновление" : "Клиент не установлен"));
+    }
+
+    /// <summary>Скачивает Java и клиент по уже загруженному манифесту.</summary>
+    public async Task DownloadAsync(IProgress<StageProgress> progress, CancellationToken cancellationToken)
+    {
+        if (Manifest is null)
+        {
+            throw new LauncherException("Манифест не загружен. Нажмите «Повторить», чтобы проверить обновления.");
+        }
+
+        IsReady = false;
 
         await _java.EnsureAsync(
             Manifest,
-            new WeightedProgress(progress, ManifestWeight, JavaWeight),
+            new WeightedProgress(progress, 0, JavaWeight),
             cancellationToken);
 
         await _client.EnsureAsync(
             Manifest,
-            new WeightedProgress(progress, ManifestWeight + JavaWeight, ClientWeight),
+            new WeightedProgress(progress, JavaWeight, ClientWeight),
             cancellationToken);
 
         progress.Report(new StageProgress(1, "Готово к запуску"));
+        UpdateAvailable = false;
         IsReady = true;
     }
 

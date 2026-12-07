@@ -5,7 +5,7 @@
         Width="500"
         Height="720"
         WindowStartupLocation="CenterScreen"
-        ResizeMode="NoResize"
+        ResizeMode="CanMinimize"
         Icon="Assets/app.ico"
         Background="{StaticResource BgBrush}"
         Foreground="{StaticResource TextBrush}"
@@ -114,6 +114,7 @@
                              GroupName="MainNav"
                              Margin="6,0,0,0"
                              Style="{StaticResource NavTab}"
+                             IsEnabled="{Binding IsSettingsTabEnabled}"
                              IsChecked="{Binding IsSettingsPage, Mode=TwoWay}" />
             </StackPanel>
 
@@ -133,6 +134,7 @@
                             <TextBox x:Name="NickBox"
                                      Margin="0,8,0,0"
                                      MaxLength="16"
+                                     IsReadOnly="{Binding IsNicknameLocked}"
                                      Style="{StaticResource InputStyle}"
                                      Text="{Binding Nickname, UpdateSourceTrigger=PropertyChanged}" />
                             <TextBlock Text="{Binding NicknameError}"
@@ -154,9 +156,9 @@
                 <Button Grid.Row="1"
                         Height="58"
                         Margin="0,18,0,0"
-                        Content="{Binding PlayButtonText}"
-                        Command="{Binding PlayCommand}"
-                        IsEnabled="{Binding CanPlay}"
+                        Content="{Binding PrimaryButtonText}"
+                        Command="{Binding PrimaryCommand}"
+                        IsEnabled="{Binding CanPrimary}"
                         Style="{StaticResource PlayButtonStyle}" />
             </Grid>
 
@@ -166,6 +168,7 @@
                           Padding="0,0,8,0"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled"
+                          IsEnabled="{Binding IsSettingsTabEnabled}"
                           Visibility="{Binding IsSettingsPage, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
 
@@ -180,21 +183,39 @@
                                            FontWeight="SemiBold"
                                            Foreground="{StaticResource AccentBrush}" />
                             </Grid>
-                            <Slider Margin="0,15,0,0"
+                            <TextBlock Text="{Binding TotalRamText}"
+                                       Margin="0,4,0,0"
+                                       FontSize="10.5"
+                                       Foreground="{StaticResource MutedBrush}" />
+                            <Slider Margin="0,13,0,0"
                                     Minimum="1"
-                                    Maximum="16"
+                                    Maximum="{Binding RamMax}"
                                     TickFrequency="1"
                                     IsSnapToTickEnabled="True"
                                     IsMoveToPointEnabled="True"
+                                    IsEnabled="{Binding CanEditRam}"
                                     Style="{StaticResource RamSlider}"
                                     Value="{Binding RamGb, Mode=TwoWay}" />
                             <Grid Margin="2,3,0,0">
                                 <TextBlock Text="1 ГБ" FontSize="10" Foreground="{StaticResource MutedBrush}" />
-                                <TextBlock Text="16 ГБ"
+                                <TextBlock Text="{Binding RamMaxLabel}"
                                            FontSize="10"
                                            HorizontalAlignment="Right"
                                            Foreground="{StaticResource MutedBrush}" />
                             </Grid>
+                            <CheckBox Margin="0,11,0,0"
+                                      IsChecked="{Binding RamAuto, Mode=TwoWay}"
+                                      Style="{StaticResource AutoCheckBox}">
+                                <StackPanel>
+                                    <TextBlock Text="Автоматически подбирать объём"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding RamAutoHint}"
+                                               Margin="0,1,0,0"
+                                               FontSize="10"
+                                               Foreground="{StaticResource MutedBrush}" />
+                                </StackPanel>
+                            </CheckBox>
                         </StackPanel>
                     </Border>
 
@@ -308,8 +329,8 @@
                                          Style="{StaticResource OptionRadio}"
                                          IsChecked="{Binding HideAfterLaunch, Mode=TwoWay}">
                                 <StackPanel>
-                                    <TextBlock Text="Скрывать в трей" FontSize="12" />
-                                    <TextBlock Text="Значок возле часов, окно вернётся по двойному клику."
+                                    <TextBlock Text="Скрывать в фон" FontSize="12" />
+                                    <TextBlock Text="Окно скроется и вернётся после выхода из игры."
                                                FontSize="10.5"
                                                Margin="0,1,0,0"
                                                TextWrapping="Wrap"
@@ -359,13 +380,15 @@
                                    HorizontalAlignment="Right"
                                    FontSize="11"
                                    FontWeight="SemiBold"
-                                   Foreground="{StaticResource TextBrush}" />
+                                   Foreground="{StaticResource TextBrush}"
+                                   Visibility="{Binding IsProgressVisible, Converter={StaticResource BoolToVis}}" />
                     </Grid>
 
                     <ProgressBar Margin="0,8,0,0"
                                  Minimum="0"
                                  Maximum="100"
                                  Value="{Binding ProgressValue, Mode=OneWay}"
+                                 Visibility="{Binding IsProgressVisible, Converter={StaticResource BoolToVis}}"
                                  Style="{StaticResource SlimProgressBar}" />
 
                     <TextBlock Text="{Binding WarningText}"
