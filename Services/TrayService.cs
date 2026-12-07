@@ -32,14 +32,6 @@ public sealed class TrayService : IDisposable
         set => _notifyIcon.Visible = value;
     }
 
-    public void ShowBalloon(string title, string text)
-    {
-        if (_notifyIcon.Visible)
-        {
-            _notifyIcon.ShowBalloonTip(3000, title, text, WinForms.ToolTipIcon.Info);
-        }
-    }
-
     public void Dispose()
     {
         _notifyIcon.Visible = false;

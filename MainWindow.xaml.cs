@@ -24,13 +24,15 @@ public partial class MainWindow : Window
 
         _viewModel.HideRequested += (_, _) => HideToTray();
         _viewModel.GameExited += (_, _) =>
-            _tray.ShowBalloon("Contamination", "Игра завершена. Можно запускать снова.");
-
-        Loaded += (_, _) =>
         {
-            NickBox.Focus();
-            NickBox.SelectAll();
+            // Возвращаем окно, если оно было скрыто в трей или свёрнуто.
+            if (!IsVisible || WindowState == WindowState.Minimized)
+            {
+                ShowFromTray();
+            }
         };
+
+        Loaded += (_, _) => PlayTab.Focus();
     }
 
     protected override void OnSourceInitialized(EventArgs e)

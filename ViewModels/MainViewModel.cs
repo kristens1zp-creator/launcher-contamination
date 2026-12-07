@@ -37,16 +37,24 @@ public sealed class MainViewModel : ObservableObject
     private string? _pendingInstallDir;
     private string _pendingInstallInfo = string.Empty;
     private string _installDirError = string.Empty;
+    private string _installDirWarning = string.Empty;
+    private bool _persistResolvedInstallDir;
 
     public MainViewModel()
     {
         _settings = SettingsStore.Load();
+        var initialInstallDir = ResolveInitialInstallDir();
         _nickname = _settings.Nickname.Trim();
         _ramGb = _settings.RamGb;
         _afterLaunch = _settings.AfterLaunch;
 
-        _paths = new GamePaths(_settings.InstallDir);
+        _paths = new GamePaths(initialInstallDir);
         _pipeline = new LaunchPipeline(_paths);
+
+        if (_persistResolvedInstallDir)
+        {
+            SaveSettings();
+        }
 
         PlayCommand = new AsyncRelayCommand(PlayAsync, () => CanPlay);
         RetryCommand = new AsyncRelayCommand(PrepareAsync, () => !IsBusy);
@@ -380,8 +388,10 @@ public sealed class MainViewModel : ObservableObject
             await _pipeline.PrepareAsync(progress, cts.Token);
             ProgressValue = 100;
             IsReady = true;
-            WarningText = _pipeline.Warning ?? string.Empty;
-            StatusText = HasWarning ? "Готово (без проверки обновлений)" : "Готово к запуску";
+            WarningText = CombineWarnings(_installDirWarning, _pipeline.Warning);
+            StatusText = string.IsNullOrWhiteSpace(_pipeline.Warning)
+                ? "Готово к запуску"
+                : "Готово (без проверки обновлений)";
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -450,6 +460,7 @@ public sealed class MainViewModel : ObservableObject
             _pipeline = new LaunchPipeline(_paths);
             _pendingInstallDir = null;
             _pendingInstallInfo = string.Empty;
+            _installDirWarning = string.Empty;
 
             OnPropertyChanged(nameof(InstallDirDisplay));
             OnPropertyChanged(nameof(GameDirectory));
@@ -499,7 +510,7 @@ public sealed class MainViewModel : ObservableObject
         {
             var path = ShortcutService.CreateDesktopShortcut();
             StatusText = "Ярлык создан: " + path;
-            WarningText = string.Empty;
+            WarningText = _installDirWarning;
         }
         catch (Exception ex)
         {
@@ -518,7 +529,7 @@ public sealed class MainViewModel : ObservableObject
 
         IsBusy = true;
         ErrorText = string.Empty;
-        WarningText = string.Empty;
+        WarningText = _installDirWarning;
         ProgressValue = 15;
         StatusText = "Запуск игры…";
 
@@ -679,6 +690,63 @@ public sealed class MainViewModel : ObservableObject
         };
     }
 
+    private string ResolveInitialInstallDir()
+    {
+        var configured = (_settings.InstallDir ?? string.Empty).Trim();
+        if (configured.Length > 0)
+        {
+            return configured;
+        }
+
+        var defaultRoot = AppPaths.DefaultInstallRoot;
+        if (AppPaths.HasInstallation(defaultRoot))
+        {
+            return defaultRoot;
+        }
+
+        // Старые установки хранили игру в %AppData%\.myserver —
+        // не заставляем скачивать клиент и Java заново.
+        if (AppPaths.HasInstallation(AppPaths.ConfigRoot))
+        {
+            _settings.InstallDir = AppPaths.ConfigRoot;
+            _persistResolvedInstallDir = true;
+            return AppPaths.ConfigRoot;
+        }
+
+        if (TryPrepareInstallRoot(defaultRoot, out var error))
+        {
+            return defaultRoot;
+        }
+
+        _settings.InstallDir = AppPaths.ConfigRoot;
+        _persistResolvedInstallDir = true;
+        _installDirWarning =
+            "Нет доступа к папке лаунчера, игра будет храниться в %AppData%\\.myserver. " + error;
+        return AppPaths.ConfigRoot;
+    }
+
+    private static bool TryPrepareInstallRoot(string path, out string error)
+    {
+        error = string.Empty;
+
+        try
+        {
+            Directory.CreateDirectory(path);
+            var probe = Path.Combine(path, ".write-test-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            error = ex.Message;
+            return false;
+        }
+    }
+
+    private static string CombineWarnings(params string?[] warnings) =>
+        string.Join(" ", warnings.Where(w => !string.IsNullOrWhiteSpace(w)));
+
     private void SaveSettings()
     {
         try
@@ -686,7 +754,11 @@ public sealed class MainViewModel : ObservableObject
             _settings.Nickname = _nickname;
             _settings.RamGb = (int)_ramGb;
             _settings.AfterLaunch = _afterLaunch;
-            _settings.InstallDir = _paths.Root;
+            // Пустой install_dir означает «папка рядом с лаунчером»: так portable
+            // остаётся portable после переноса папки.
+            _settings.InstallDir = AppPaths.IsDefaultInstallRoot(_paths.Root)
+                ? string.Empty
+                : _paths.Root;
             SettingsStore.Save(_settings);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

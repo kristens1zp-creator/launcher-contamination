@@ -105,7 +105,8 @@
             <StackPanel Grid.Row="2"
                         Orientation="Horizontal"
                         Margin="0,12,0,0">
-                <RadioButton Content="ИГРАТЬ"
+                <RadioButton x:Name="PlayTab"
+                             Content="ИГРАТЬ"
                              GroupName="MainNav"
                              Style="{StaticResource NavTab}"
                              IsChecked="{Binding IsPlayPage, Mode=TwoWay}" />
@@ -296,7 +297,7 @@
                                          IsChecked="{Binding CloseAfterLaunch, Mode=TwoWay}">
                                 <StackPanel>
                                     <TextBlock Text="Закрывать лаунчер" FontSize="12" />
-                                    <TextBlock Text="Освобождает память, как раньше."
+                                    <TextBlock Text="Освобождает память."
                                                FontSize="10.5"
                                                Margin="0,1,0,0"
                                                Foreground="{StaticResource MutedBrush}" />
