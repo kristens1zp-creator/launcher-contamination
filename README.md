@@ -54,13 +54,47 @@ dotnet publish -c Release -r win-x64 --self-contained true ^
 
 ## URL манифеста
 
-По умолчанию используется константа из `Core/AppConfig.cs` (`https://github.com`).
+По умолчанию используется константа `ManifestUrl` из `Core/AppConfig.cs`
+(сейчас там тестовое значение — замените его на прямой URL `manifest.json`).
 Переопределить адрес без пересборки можно так:
 
 1. переменная окружения `MYLAUNCHER_MANIFEST_URL`;
 2. файл `%AppData%\.myserver\manifest.url` с прямой ссылкой (первая непустая строка).
 
 Если по адресу возвращается веб-страница вместо JSON, лаунчер покажет ошибку и кнопку «Повторить».
+
+## Релизные архивы
+
+Для загрузки в GitHub Releases лаунчеру нужны два zip-архива. Их содержимое
+готовится в `pack/` (эта папка исключена из git, кроме README):
+
+```
+pack/client/   assets, libraries, versions, natives, mods, config, options.txt
+pack/jre/      Java 8 x64 (bin\javaw.exe)
+```
+
+Сборка архивов:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/pack-archives.ps1
+```
+
+Результат — `dist/client.zip` и `dist/jre.zip`, в консоль выводятся размеры и SHA-256.
+Скрипт проверяет наличие `javaw.exe`, jar-файлов, `natives` и предупреждает,
+если главный jar называется не `1.7.10-Forge.jar` или отсутствуют `assets`.
+
+Чтобы сразу получить черновик манифеста с release-ссылками:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/pack-archives.ps1 `
+  -Owner Kristen34-tech -Tag v1.7.10-1
+```
+
+`dist/manifest.json` будет ссылаться на
+`https://github.com/Kristen34-tech/launcher-contamination/releases/download/v1.7.10-1/...`.
+
+Сейчас в `pack/jre` распакован **Temurin JRE 8u514-b01 (x64)**; лицензии и
+`legal/` включены в архив.
 
 ## Запуск игры
 

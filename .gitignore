@@ -7,3 +7,10 @@ publish/
 .idea/
 *.user
 *.suo
+
+# Наполнение для сборки релизных архивов (README остаются в git)
+pack/client/*
+!pack/client/README.md
+pack/jre/*
+!pack/jre/README.md
+dist/
