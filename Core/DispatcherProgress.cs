@@ -14,7 +14,7 @@ public sealed class DispatcherProgress : IProgress<StageProgress>
 
     public void Report(StageProgress value)
     {
-        var dispatcher = Application.Current?.Dispatcher;
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher is null || dispatcher.CheckAccess())
         {
             _handler(value);

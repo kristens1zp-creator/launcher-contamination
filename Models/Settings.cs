@@ -3,7 +3,7 @@ using MyLauncher.Core;
 
 namespace MyLauncher.Models;
 
-/// <summary>Содержимое settings.json.</summary>
+/// <summary>Схема settings.json.</summary>
 public sealed class Settings
 {
     [JsonPropertyName("nickname")]
@@ -11,4 +11,10 @@ public sealed class Settings
 
     [JsonPropertyName("ram_gb")]
     public int RamGb { get; set; } = AppConfig.DefaultRamGb;
+
+    [JsonPropertyName("install_dir")]
+    public string InstallDir { get; set; } = string.Empty;
+
+    [JsonPropertyName("after_launch")]
+    public AfterLaunchAction AfterLaunch { get; set; } = AfterLaunchAction.Close;
 }

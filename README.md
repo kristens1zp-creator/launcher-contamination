@@ -1,45 +1,80 @@
-# launcher-contamination
+# Contamination
 
-Минималистичный лаунчер Minecraft 1.7.10 Forge на C# / .NET 8 / WPF.
+Минималистичный лаунчер Minecraft 1.7.10 Forge в тёмном «карантинном» стиле на C# / .NET 8 / WPF.
 
-Собирается в один автономный `.exe` (self-contained, single-file), .NET у пользователя не требуется.
+Собирается в один автономный `Contamination.exe` (self-contained, single-file) — .NET у пользователя не требуется. Для установки предусмотрен отдельный `ContaminationSetup.exe`.
+
+## Что умеет
+
+* Две страницы: **ИГРАТЬ** (ник и запуск) и **НАСТРОЙКИ** (память, папка игры, поведение после запуска, ярлык).
+* Скачивает и обновляет клиент Forge и Java 8 по `manifest.json`.
+* Позволяет выбрать папку, где хранятся клиент, Java и версия; при смене папки файлы переносятся с прогрессом.
+* После запуска игры может закрыться, скрыться в трей или остаться открытым.
+* Не требует .NET и не показывает UAC при установке.
 
 ## Сборка
 
 ```powershell
-dotnet publish -c Release -r win-x64 --self-contained true ^
-  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./publish
+dotnet publish MyLauncher.csproj -c Release -r win-x64 --self-contained true ^
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true ^
+  -p:EnableCompressionInSingleFile=true -o ./publish
 ```
 
-Результат: `publish/MyLauncher.exe`.
+Результат: `publish/Contamination.exe`.
 
-## Как это работает
+Установщик (нужен [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
 
-Все данные хранятся в `%AppData%\.myserver`:
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/build-installer.ps1
+```
+
+Скрипт публикует `publish/Contamination.exe`, собирает установщик и кладёт оба файла в `dist/`:
+
+* `dist/Contamination.exe` — portable-версия;
+* `dist/ContaminationSetup.exe` — установщик.
+
+## Установка
+
+`ContaminationSetup.exe` ставит лаунчер только для текущего пользователя, без прав администратора:
 
 ```
-.myserver/
+%LocalAppData%\Programs\Contamination\Contamination.exe
+```
+
+Создаются ярлыки на рабочем столе (можно отключить) и в меню «Пуск», а также деинсталлятор. При удалении игры и настройки не стираются. Portable-версию можно просто запускать из любой папки; кнопка «Создать ярлык на рабочем столе» есть в настройках.
+
+## Где хранятся данные
+
+Настройки и адрес манифеста всегда остаются в `%AppData%\.myserver`:
+
+```
+%AppData%\.myserver\
+  settings.json   ник, ОЗУ, папка игры, поведение после запуска
+  manifest.url    необязательный переопределённый URL манифеста
+```
+
+Игровые файлы находятся в выбранной папке (по умолчанию — `%AppData%\.myserver`):
+
+```
+<папка игры>\
   runtime/        Java 8 (bin\javaw.exe)
   client/         клиент Forge (mods, config, libraries, natives, versions, assets)
   cache/          временные архивы
   version.txt     установленная client_version
-  settings.json   ник и объём ОЗУ
 ```
 
-При запуске лаунчер скачивает `manifest.json`, сравнивает `client_version` с `version.txt`,
-при необходимости обновляет Java и клиент, затем позволяет запустить игру.
+При смене папки `client/`, `runtime/` и `version.txt` переносятся, `cache/` пересоздаётся. Если перенос невозможен, выбранная папка просто будет заполнена заново. Старые установки ничего не теряют: без изменения настройки путь остаётся прежним.
 
-При обновлении клиента удаляются только `mods/`, `config/` и `libraries/`;
-`options.txt` и `screenshots/` сохраняются.
+При обновлении клиента удаляются только `mods/`, `config/` и `libraries/`; `options.txt` и `screenshots/` сохраняются.
 
 ## Формат manifest.json
 
 ```json
 {
-  "client_version": "1.7.10-1",
+  "client_version": "v1.7.10-1",
   "client_url": "https://example.com/client.zip",
   "jre_url": "https://example.com/jre8.zip",
-  "server_ip": "play.example.com",
+  "server_ip": "",
   "server_port": 25565
 }
 ```
@@ -47,7 +82,7 @@ dotnet publish -c Release -r win-x64 --self-contained true ^
 * `client_version` — версия сборки клиента (обязательно).
 * `client_url` — прямой URL zip-архива клиента (обязательно).
 * `jre_url` — прямой URL zip-архива Java 8 (обязателен, если Java ещё не установлена).
-* `server_ip` — если пусто, игра запускается в главное меню без автовхода.
+* `server_ip` — если пусто, игра запускается в главное меню без автовхода. Поле не показывается в интерфейсе, но поддержка автоподключения сохранена.
 * `server_port` — опционально, по умолчанию `25565`.
 
 Поддерживаются только `.zip` (в т.ч. с единственной корневой папкой внутри).
@@ -57,6 +92,7 @@ dotnet publish -c Release -r win-x64 --self-contained true ^
 По умолчанию используется константа `ManifestUrl` из `Core/AppConfig.cs`:
 `https://github.com/kristens1zp-creator/launcher-contamination/releases/latest/download/manifest.json`
 (всегда ведёт на манифест последнего релиза).
+
 Переопределить адрес без пересборки можно так:
 
 1. переменная окружения `MYLAUNCHER_MANIFEST_URL`;
@@ -99,10 +135,10 @@ powershell -ExecutionPolicy Bypass -File tools/pack-archives.ps1 `
 
 ## Запуск игры
 
-* Java: `%AppData%\.myserver\runtime\bin\javaw.exe`
+* Java: `<папка игры>\runtime\bin\javaw.exe`
 * Main class: `net.minecraft.launchwrapper.Launch`
 * Tweak class: `cpw.mods.fml.common.launcher.FMLTweaker`
 * Classpath: все `.jar` из `client\libraries` (рекурсивно) + главный `.jar` из `client\versions`
 * Offline UUID: MD5-UUID v3 от `OfflinePlayer:<ник>`
 
-После успешного старта игры лаунчер закрывается автоматически.
+После успешного старта игры лаунчер закрывается, скрывается в трей или остаётся открытым — в зависимости от настройки. При выходе из Minecraft кнопка запуска снова становится активной.

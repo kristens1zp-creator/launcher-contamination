@@ -15,10 +15,12 @@ public sealed class ManifestService
     };
 
     private readonly HttpDownloader _downloader;
+    private readonly GamePaths _paths;
 
-    public ManifestService(HttpDownloader downloader)
+    public ManifestService(HttpDownloader downloader, GamePaths paths)
     {
         _downloader = downloader;
+        _paths = paths;
     }
 
     public async Task<Manifest> FetchAsync(CancellationToken cancellationToken)
@@ -79,12 +81,12 @@ public sealed class ManifestService
     {
         try
         {
-            if (!File.Exists(AppPaths.VersionFile))
+            if (!File.Exists(_paths.VersionFile))
             {
                 return null;
             }
 
-            var version = File.ReadAllText(AppPaths.VersionFile).Trim();
+            var version = File.ReadAllText(_paths.VersionFile).Trim();
             return version.Length == 0 ? null : version;
         }
         catch (IOException)
@@ -99,9 +101,9 @@ public sealed class ManifestService
 
     public void WriteLocalVersion(string version)
     {
-        AppPaths.EnsureRoot();
-        var temp = AppPaths.VersionFile + ".tmp";
+        _paths.EnsureRoot();
+        var temp = _paths.VersionFile + ".tmp";
         File.WriteAllText(temp, version.Trim());
-        File.Move(temp, AppPaths.VersionFile, true);
+        File.Move(temp, _paths.VersionFile, true);
     }
 }

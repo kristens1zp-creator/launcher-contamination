@@ -12,11 +12,17 @@ public sealed class MainViewModel : ObservableObject
 {
     private static readonly Regex NicknamePattern = new("^[A-Za-z0-9_]+$", RegexOptions.Compiled);
 
-    private readonly LaunchPipeline _pipeline = new();
     private readonly Settings _settings;
 
     private CancellationTokenSource? _prepareCts;
+    private Task? _prepareTask;
     private Process? _gameProcess;
+
+    private GamePaths _paths;
+    private LaunchPipeline _pipeline;
+
+    private LauncherPage _page = LauncherPage.Play;
+    private AfterLaunchAction _afterLaunch;
 
     private string _nickname;
     private string _nicknameError = string.Empty;
@@ -28,22 +34,57 @@ public sealed class MainViewModel : ObservableObject
     private bool _isBusy = true;
     private bool _isReady;
 
+    private string? _pendingInstallDir;
+    private string _pendingInstallInfo = string.Empty;
+    private string _installDirError = string.Empty;
+
     public MainViewModel()
     {
         _settings = SettingsStore.Load();
         _nickname = _settings.Nickname.Trim();
         _ramGb = _settings.RamGb;
+        _afterLaunch = _settings.AfterLaunch;
+
+        _paths = new GamePaths(_settings.InstallDir);
+        _pipeline = new LaunchPipeline(_paths);
 
         PlayCommand = new AsyncRelayCommand(PlayAsync, () => CanPlay);
         RetryCommand = new AsyncRelayCommand(PrepareAsync, () => !IsBusy);
+        ConfirmInstallDirCommand = new AsyncRelayCommand(
+            ConfirmInstallDirAsync,
+            () => HasPendingInstallDir && !IsBusy);
+        CancelInstallDirCommand = new AsyncRelayCommand(CancelPendingInstallDirAsync);
+        OpenInstallDirCommand = new AsyncRelayCommand(OpenInstallDirAsync);
+        ResetInstallDirCommand = new AsyncRelayCommand(
+            () =>
+            {
+                ResetInstallDir();
+                return Task.CompletedTask;
+            },
+            () => CanChangeInstallDir);
+        CreateShortcutCommand = new AsyncRelayCommand(CreateShortcutAsync, () => !IsBusy);
 
         ValidateNickname();
-        _ = PrepareAsync();
+        _prepareTask = PrepareAsync();
     }
+
+    public event EventHandler? HideRequested;
+
+    public event EventHandler? GameExited;
 
     public AsyncRelayCommand PlayCommand { get; }
 
     public AsyncRelayCommand RetryCommand { get; }
+
+    public AsyncRelayCommand ConfirmInstallDirCommand { get; }
+
+    public AsyncRelayCommand CancelInstallDirCommand { get; }
+
+    public AsyncRelayCommand OpenInstallDirCommand { get; }
+
+    public AsyncRelayCommand ResetInstallDirCommand { get; }
+
+    public AsyncRelayCommand CreateShortcutCommand { get; }
 
     public string Nickname
     {
@@ -97,6 +138,85 @@ public sealed class MainViewModel : ObservableObject
     }
 
     public string RamLabel => (int)_ramGb + " ГБ";
+
+    public bool IsPlayPage
+    {
+        get => _page == LauncherPage.Play;
+        set
+        {
+            if (value)
+            {
+                SetPage(LauncherPage.Play);
+            }
+        }
+    }
+
+    public bool IsSettingsPage
+    {
+        get => _page == LauncherPage.Settings;
+        set
+        {
+            if (value)
+            {
+                SetPage(LauncherPage.Settings);
+            }
+        }
+    }
+
+    public bool CloseAfterLaunch
+    {
+        get => _afterLaunch == AfterLaunchAction.Close;
+        set
+        {
+            if (value)
+            {
+                SetAfterLaunch(AfterLaunchAction.Close);
+            }
+        }
+    }
+
+    public bool HideAfterLaunch
+    {
+        get => _afterLaunch == AfterLaunchAction.Tray;
+        set
+        {
+            if (value)
+            {
+                SetAfterLaunch(AfterLaunchAction.Tray);
+            }
+        }
+    }
+
+    public bool KeepOpenAfterLaunch
+    {
+        get => _afterLaunch == AfterLaunchAction.None;
+        set
+        {
+            if (value)
+            {
+                SetAfterLaunch(AfterLaunchAction.None);
+            }
+        }
+    }
+
+    public string InstallDirDisplay => _paths.Root;
+
+    public bool CanChangeInstallDir => !IsBusy;
+
+    public string? PendingInstallDir => _pendingInstallDir;
+
+    public bool HasPendingInstallDir => _pendingInstallDir is not null;
+
+    public string PendingInstallInfo => _pendingInstallInfo;
+
+    public string ConfirmInstallButtonText =>
+        _paths.GetInstalledBytes() > 0 ? "ПЕРЕНЕСТИ" : "ПРИМЕНИТЬ";
+
+    public string InstallDirError => _installDirError;
+
+    public bool HasInstallDirError => _installDirError.Length > 0;
+
+    public bool CanCreateShortcut => !IsBusy;
 
     public double ProgressValue
     {
@@ -158,6 +278,8 @@ public sealed class MainViewModel : ObservableObject
         {
             if (SetProperty(ref _isBusy, value))
             {
+                OnPropertyChanged(nameof(CanChangeInstallDir));
+                OnPropertyChanged(nameof(CanCreateShortcut));
                 RefreshState();
             }
         }
@@ -177,9 +299,20 @@ public sealed class MainViewModel : ObservableObject
 
     public bool CanPlay => IsReady && !IsBusy && _gameProcess is null && IsNicknameValid;
 
-    public string PlayButtonText => IsBusy && IsReady ? "ЗАПУСК…" : "ИГРАТЬ";
+    public string PlayButtonText
+    {
+        get
+        {
+            if (_gameProcess is not null)
+            {
+                return "ИГРА ЗАПУЩЕНА";
+            }
 
-    public string GameDirectory => AppPaths.Client;
+            return IsBusy && IsReady ? "ЗАПУСК…" : "ЗАПУСТИТЬ";
+        }
+    }
+
+    public string GameDirectory => _paths.Client;
 
     private bool IsNicknameValid =>
         _nickname.Length is >= AppConfig.MinNicknameLength and <= AppConfig.MaxNicknameLength &&
@@ -188,6 +321,41 @@ public sealed class MainViewModel : ObservableObject
     public void Shutdown()
     {
         _prepareCts?.Cancel();
+    }
+
+    public void RequestInstallDir(string path)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        if (InstallPathService.TryValidate(path, _paths, out var normalized, out var error, out var info))
+        {
+            if (string.Equals(normalized, _paths.Root, StringComparison.OrdinalIgnoreCase))
+            {
+                ClearPendingInstallDir();
+                StatusText = "Папка игры не изменилась";
+                return;
+            }
+
+            _pendingInstallDir = normalized;
+            _pendingInstallInfo = info;
+            _installDirError = string.Empty;
+        }
+        else
+        {
+            _pendingInstallDir = null;
+            _pendingInstallInfo = string.Empty;
+            _installDirError = error;
+        }
+
+        NotifyInstallDirState();
+    }
+
+    public void ResetInstallDir()
+    {
+        RequestInstallDir(AppPaths.DefaultInstallRoot);
     }
 
     private async Task PrepareAsync()
@@ -234,6 +402,113 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
+    private async Task ConfirmInstallDirAsync()
+    {
+        if (_pendingInstallDir is null)
+        {
+            return;
+        }
+
+        var target = _pendingInstallDir;
+        var source = _paths;
+
+        IsBusy = true;
+        ErrorText = string.Empty;
+        WarningText = string.Empty;
+        _installDirError = string.Empty;
+        UnknownifyPending();
+
+        _prepareCts?.Cancel();
+        if (_prepareTask is not null)
+        {
+            try
+            {
+                await _prepareTask;
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        StatusText = "Перенос папки игры…";
+        ProgressValue = 0;
+
+        try
+        {
+            var progress = new Progress<double>(fraction =>
+            {
+                ProgressValue = fraction * 100;
+                StatusText = "Перенос файлов — " + (int)(fraction * 100) + "%";
+            });
+
+            await InstallPathService.MoveAsync(source, target, progress, CancellationToken.None);
+
+            _settings.InstallDir = target;
+            _paths = new GamePaths(target);
+            SaveSettings();
+
+            _pipeline = new LaunchPipeline(_paths);
+            _pendingInstallDir = null;
+            _pendingInstallInfo = string.Empty;
+
+            OnPropertyChanged(nameof(InstallDirDisplay));
+            OnPropertyChanged(nameof(GameDirectory));
+            NotifyInstallDirState();
+
+            _prepareTask = PrepareAsync();
+            await _prepareTask;
+        }
+        catch (Exception ex)
+        {
+            ErrorText = ex is LauncherException ? ex.Message : "Не удалось перенести папку: " + ex.Message;
+            StatusText = "Ошибка переноса";
+            ProgressValue = 0;
+            IsBusy = false;
+        }
+    }
+
+    private Task CancelPendingInstallDirAsync()
+    {
+        ClearPendingInstallDir();
+        return Task.CompletedTask;
+    }
+
+    private async Task OpenInstallDirAsync()
+    {
+        try
+        {
+            _paths.EnsureRoot();
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = "\"" + _paths.Root + "\"",
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            ErrorText = "Не удалось открыть папку: " + ex.Message;
+        }
+
+        await Task.CompletedTask;
+    }
+
+    private async Task CreateShortcutAsync()
+    {
+        try
+        {
+            var path = ShortcutService.CreateDesktopShortcut();
+            StatusText = "Ярлык создан: " + path;
+            WarningText = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            ErrorText = "Не удалось создать ярлык: " + ex.Message;
+        }
+
+        await Task.CompletedTask;
+    }
+
     private async Task PlayAsync()
     {
         if (!CanPlay)
@@ -258,27 +533,48 @@ public sealed class MainViewModel : ObservableObject
                 }
             });
 
-            _gameProcess = await _pipeline.LaunchAsync(
+            var process = await _pipeline.LaunchAsync(
                 _nickname,
                 (int)Math.Round(_ramGb),
                 progress,
                 CancellationToken.None);
 
+            _gameProcess = process;
+            process.EnableRaisingEvents = true;
+            process.Exited += (_, _) => System.Windows.Application.Current?.Dispatcher.BeginInvoke(
+                new Action(() => OnGameExited(process)));
+
             ProgressValue = 100;
-            StatusText = "Игра запущена, лаунчер закроется автоматически…";
+            StatusText = "Игра запущена, проверяем процесс…";
 
             await Task.Delay(2500);
 
-            if (_gameProcess.HasExited)
+            if (process.HasExited)
             {
-                var exitCode = _gameProcess.ExitCode;
+                var exitCode = process.ExitCode;
                 _gameProcess = null;
                 throw new LauncherException(
                     $"Игра завершилась сразу после запуска (код {exitCode}). " +
-                    $"Подробности: {Path.Combine(AppPaths.Client, "logs", "latest.log")}");
+                    $"Подробности: {Path.Combine(_paths.Client, "logs", "latest.log")}");
             }
 
-            Application.Current.Shutdown();
+            if (_afterLaunch == AfterLaunchAction.Close)
+            {
+                StatusText = "Игра запущена, лаунчер закроется автоматически…";
+                await Task.Delay(400);
+                System.Windows.Application.Current.Shutdown();
+                return;
+            }
+
+            IsBusy = false;
+            StatusText = _afterLaunch == AfterLaunchAction.Tray
+                ? "Игра запущена. Лаунчер свёрнут в трей"
+                : "Игра запущена";
+
+            if (_afterLaunch == AfterLaunchAction.Tray)
+            {
+                HideRequested?.Invoke(this, EventArgs.Empty);
+            }
         }
         catch (Exception ex)
         {
@@ -288,6 +584,73 @@ public sealed class MainViewModel : ObservableObject
             ProgressValue = 0;
             IsBusy = false;
         }
+    }
+
+    private void OnGameExited(Process process)
+    {
+        if (!ReferenceEquals(_gameProcess, process))
+        {
+            return;
+        }
+
+        _gameProcess = null;
+        IsBusy = false;
+        StatusText = "Игра завершена";
+        RefreshState();
+        GameExited?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void SetPage(LauncherPage page)
+    {
+        if (_page == page)
+        {
+            return;
+        }
+
+        _page = page;
+        OnPropertyChanged(nameof(IsPlayPage));
+        OnPropertyChanged(nameof(IsSettingsPage));
+    }
+
+    private void SetAfterLaunch(AfterLaunchAction action)
+    {
+        if (_afterLaunch == action)
+        {
+            return;
+        }
+
+        _afterLaunch = action;
+        _settings.AfterLaunch = action;
+        SaveSettings();
+        OnPropertyChanged(nameof(CloseAfterLaunch));
+        OnPropertyChanged(nameof(HideAfterLaunch));
+        OnPropertyChanged(nameof(KeepOpenAfterLaunch));
+    }
+
+    private void ClearPendingInstallDir()
+    {
+        _pendingInstallDir = null;
+        _pendingInstallInfo = string.Empty;
+        _installDirError = string.Empty;
+        NotifyInstallDirState();
+    }
+
+    private void UnknownifyPending()
+    {
+        _pendingInstallDir = null;
+        _pendingInstallInfo = string.Empty;
+        NotifyInstallDirState();
+    }
+
+    private void NotifyInstallDirState()
+    {
+        OnPropertyChanged(nameof(PendingInstallDir));
+        OnPropertyChanged(nameof(HasPendingInstallDir));
+        OnPropertyChanged(nameof(PendingInstallInfo));
+        OnPropertyChanged(nameof(ConfirmInstallButtonText));
+        OnPropertyChanged(nameof(InstallDirError));
+        OnPropertyChanged(nameof(HasInstallDirError));
+        ConfirmInstallDirCommand.RaiseCanExecuteChanged();
     }
 
     private void UpdateProgress(StageProgress stage)
@@ -322,6 +685,8 @@ public sealed class MainViewModel : ObservableObject
         {
             _settings.Nickname = _nickname;
             _settings.RamGb = (int)_ramGb;
+            _settings.AfterLaunch = _afterLaunch;
+            _settings.InstallDir = _paths.Root;
             SettingsStore.Save(_settings);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -335,7 +700,18 @@ public sealed class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(CanPlay));
         OnPropertyChanged(nameof(PlayButtonText));
         OnPropertyChanged(nameof(ShowRetry));
+        OnPropertyChanged(nameof(CanChangeInstallDir));
+        OnPropertyChanged(nameof(CanCreateShortcut));
         PlayCommand.RaiseCanExecuteChanged();
         RetryCommand.RaiseCanExecuteChanged();
+        ResetInstallDirCommand.RaiseCanExecuteChanged();
+        CreateShortcutCommand.RaiseCanExecuteChanged();
+        ConfirmInstallDirCommand.RaiseCanExecuteChanged();
+    }
+
+    private enum LauncherPage
+    {
+        Play,
+        Settings,
     }
 }

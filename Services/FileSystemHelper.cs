@@ -46,4 +46,18 @@ internal static class FileSystemHelper
         {
         }
     }
+
+    public static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            DeleteDirectory(path, 1);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
 }

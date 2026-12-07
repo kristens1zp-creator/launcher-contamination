@@ -1,11 +1,12 @@
 <Window x:Class="MyLauncher.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Minecraft Launcher"
-        Width="440"
-        Height="620"
+        Title="CONTAMINATION"
+        Width="500"
+        Height="720"
         WindowStartupLocation="CenterScreen"
         ResizeMode="NoResize"
+        Icon="Assets/app.ico"
         Background="{StaticResource BgBrush}"
         Foreground="{StaticResource TextBrush}"
         FontFamily="Segoe UI"
@@ -13,127 +14,395 @@
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display">
 
-    <Grid Margin="28,24,28,20">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+    <Window.Resources>
+        <RadialGradientBrush x:Key="WindowBackground"
+                             Center="0.5,0.34"
+                             GradientOrigin="0.5,0.34"
+                             RadiusX="0.85"
+                             RadiusY="0.75">
+            <GradientStop Color="#111A0F" Offset="0" />
+            <GradientStop Color="#0B100A" Offset="0.55" />
+            <GradientStop Color="#070A07" Offset="1" />
+        </RadialGradientBrush>
+    </Window.Resources>
 
-        <!-- Шапка -->
-        <StackPanel Grid.Row="0">
-            <TextBlock Text="MINECRAFT"
-                       FontSize="30"
-                       FontWeight="Bold"
-                       Foreground="{StaticResource TextBrush}" />
-            <TextBlock Text="1.7.10 · FORGE"
-                       FontSize="11"
-                       Margin="2,3,0,0"
-                       Foreground="{StaticResource MutedBrush}" />
-        </StackPanel>
+    <Grid Background="{StaticResource WindowBackground}">
+        <!-- Водяной знак -->
+        <Image Source="Assets/biohazard-lime.png"
+               Width="440"
+               Opacity="0.045"
+               HorizontalAlignment="Center"
+               VerticalAlignment="Center"
+               Margin="0,10,0,30"
+               IsHitTestVisible="False" />
 
-        <!-- Карточки -->
-        <StackPanel Grid.Row="1" VerticalAlignment="Center">
-            <Border Style="{StaticResource Card}" Padding="20,16,20,18">
-                <StackPanel>
-                    <TextBlock Text="НИК" Style="{StaticResource FieldLabel}" />
-                    <TextBox x:Name="NickBox"
-                             Margin="0,8,0,0"
-                             MaxLength="16"
-                             Style="{StaticResource InputStyle}"
-                             Text="{Binding Nickname, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBlock Text="{Binding NicknameError}"
-                               Margin="2,6,0,0"
-                               FontSize="11"
-                               Foreground="{StaticResource DangerBrush}"
-                               TextWrapping="Wrap"
-                               Visibility="{Binding HasNicknameError, Converter={StaticResource BoolToVis}}" />
+        <Grid Margin="26,18,26,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Шапка -->
+            <Grid Grid.Row="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Image Grid.Column="0"
+                       Source="Assets/biohazard-lime.png"
+                       Width="42"
+                       Height="42"
+                       VerticalAlignment="Center"
+                       Margin="0,0,12,0" />
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="CONTAMINATION"
+                               FontFamily="Bahnschrift SemiCondensed, Bahnschrift, Segoe UI"
+                               FontSize="31"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource TextBrush}" />
+                    <TextBlock Text="1.7.10 · FORGE · QUARANTINE ZONE"
+                               Margin="1,1,0,0"
+                               FontFamily="Bahnschrift, Segoe UI"
+                               FontSize="10"
+                               Foreground="{StaticResource MutedBrush}" />
                 </StackPanel>
-            </Border>
 
-            <Border Style="{StaticResource Card}" Padding="20,16,20,18" Margin="0,12,0,0">
+                <Border Grid.Column="2"
+                        VerticalAlignment="Center"
+                        Background="#151E12"
+                        BorderBrush="{StaticResource LineBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="8,4">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="6"
+                                 Height="6"
+                                 Margin="0,0,6,0"
+                                 VerticalAlignment="Center"
+                                 Fill="{StaticResource AccentBrush}" />
+                        <TextBlock Text="v1.0"
+                                   FontFamily="Bahnschrift, Segoe UI"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource MutedBrush}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Hazard-полоса -->
+            <Border Grid.Row="1"
+                    Height="6"
+                    Margin="0,14,0,0"
+                    Background="{StaticResource HazardBrush}" />
+
+            <!-- Навигация -->
+            <StackPanel Grid.Row="2"
+                        Orientation="Horizontal"
+                        Margin="0,12,0,0">
+                <RadioButton Content="ИГРАТЬ"
+                             GroupName="MainNav"
+                             Style="{StaticResource NavTab}"
+                             IsChecked="{Binding IsPlayPage, Mode=TwoWay}" />
+                <RadioButton Content="НАСТРОЙКИ"
+                             GroupName="MainNav"
+                             Margin="6,0,0,0"
+                             Style="{StaticResource NavTab}"
+                             IsChecked="{Binding IsSettingsPage, Mode=TwoWay}" />
+            </StackPanel>
+
+            <!-- Страница «Играть» -->
+            <Grid Grid.Row="3"
+                  Margin="0,14,0,0"
+                  Visibility="{Binding IsPlayPage, Converter={StaticResource BoolToVis}}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0" VerticalAlignment="Center">
+                    <Border Style="{StaticResource Card}" Padding="20,16,20,18">
+                        <StackPanel>
+                            <TextBlock Text="НИК" Style="{StaticResource FieldLabel}" />
+                            <TextBox x:Name="NickBox"
+                                     Margin="0,8,0,0"
+                                     MaxLength="16"
+                                     Style="{StaticResource InputStyle}"
+                                     Text="{Binding Nickname, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Text="{Binding NicknameError}"
+                                       Margin="2,6,0,0"
+                                       FontSize="11"
+                                       Foreground="{StaticResource DangerBrush}"
+                                       TextWrapping="Wrap"
+                                       Visibility="{Binding HasNicknameError, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Margin="2,12,0,0"
+                               FontSize="10.5"
+                               Foreground="{StaticResource MutedBrush}"
+                               TextWrapping="Wrap"
+                               Text="Клиент 1.7.10 · Forge · OptiFine. Настройки ника и памяти сохраняются автоматически." />
+                </StackPanel>
+
+                <Button Grid.Row="1"
+                        Height="58"
+                        Margin="0,18,0,0"
+                        Content="{Binding PlayButtonText}"
+                        Command="{Binding PlayCommand}"
+                        IsEnabled="{Binding CanPlay}"
+                        Style="{StaticResource PlayButtonStyle}" />
+            </Grid>
+
+            <!-- Страница «Настройки» -->
+            <ScrollViewer Grid.Row="3"
+                          Margin="0,14,-8,0"
+                          Padding="0,0,8,0"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Visibility="{Binding IsSettingsPage, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+
+                    <!-- Память -->
+                    <Border Style="{StaticResource Card}" Padding="18,15,18,14">
+                        <StackPanel>
+                            <Grid>
+                                <TextBlock Text="ПАМЯТЬ ДЛЯ JAVA" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Text="{Binding RamLabel}"
+                                           HorizontalAlignment="Right"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource AccentBrush}" />
+                            </Grid>
+                            <Slider Margin="0,15,0,0"
+                                    Minimum="1"
+                                    Maximum="16"
+                                    TickFrequency="1"
+                                    IsSnapToTickEnabled="True"
+                                    IsMoveToPointEnabled="True"
+                                    Style="{StaticResource RamSlider}"
+                                    Value="{Binding RamGb, Mode=TwoWay}" />
+                            <Grid Margin="2,3,0,0">
+                                <TextBlock Text="1 ГБ" FontSize="10" Foreground="{StaticResource MutedBrush}" />
+                                <TextBlock Text="16 ГБ"
+                                           FontSize="10"
+                                           HorizontalAlignment="Right"
+                                           Foreground="{StaticResource MutedBrush}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Папка игры -->
+                    <Border Style="{StaticResource Card}" Padding="18,15,18,15" Margin="0,11,0,0">
+                        <StackPanel>
+                            <TextBlock Text="ПАПКА ИГРЫ" Style="{StaticResource SectionTitle}" />
+                            <TextBlock Margin="0,4,0,0"
+                                       Style="{StaticResource MutedText}"
+                                       Text="Сюда скачиваются клиент и Java." />
+
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0"
+                                        Background="{StaticResource PanelAltBrush}"
+                                        BorderBrush="{StaticResource LineBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="7"
+                                        Padding="11,8"
+                                        ToolTip="{Binding InstallDirDisplay}">
+                                    <TextBlock Text="{Binding InstallDirDisplay}"
+                                               FontSize="11.5"
+                                               Foreground="{StaticResource TextBrush}"
+                                               TextTrimming="CharacterEllipsis" />
+                                </Border>
+                                <Button Grid.Column="1"
+                                        Margin="8,0,0,0"
+                                        Content="ОБЗОР…"
+                                        Click="BrowseFolder_Click"
+                                        IsEnabled="{Binding CanChangeInstallDir}"
+                                        Style="{StaticResource GhostButtonStyle}" />
+                            </Grid>
+
+                            <!-- Подтверждение смены пути -->
+                            <Border Margin="0,10,0,0"
+                                    Padding="11,10"
+                                    Background="#14200F"
+                                    BorderBrush="#3A5226"
+                                    BorderThickness="1"
+                                    CornerRadius="7"
+                                    Visibility="{Binding HasPendingInstallDir, Converter={StaticResource BoolToVis}}">
+                                <StackPanel>
+                                    <TextBlock Text="НОВОЕ РАСПОЛОЖЕНИЕ"
+                                               Style="{StaticResource FieldLabel}"
+                                               Foreground="{StaticResource AccentBrush}" />
+                                    <TextBlock Text="{Binding PendingInstallDir}"
+                                               Margin="0,4,0,0"
+                                               FontSize="11.5"
+                                               Foreground="{StaticResource TextBrush}"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding PendingInstallInfo}"
+                                               Margin="0,4,0,0"
+                                               FontSize="10.5"
+                                               Foreground="{StaticResource MutedBrush}"
+                                               TextWrapping="Wrap" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
+                                        <Button Content="{Binding ConfirmInstallButtonText}"
+                                                Command="{Binding ConfirmInstallDirCommand}"
+                                                Style="{StaticResource AccentButtonStyle}" />
+                                        <Button Content="ОТМЕНА"
+                                                Margin="8,0,0,0"
+                                                Command="{Binding CancelInstallDirCommand}"
+                                                Style="{StaticResource GhostButtonStyle}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="{Binding InstallDirError}"
+                                       Margin="1,8,0,0"
+                                       FontSize="10.5"
+                                       Foreground="{StaticResource DangerBrush}"
+                                       TextWrapping="Wrap"
+                                       Visibility="{Binding HasInstallDirError, Converter={StaticResource BoolToVis}}" />
+
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button Content="ОТКРЫТЬ ПАПКУ"
+                                        Command="{Binding OpenInstallDirCommand}"
+                                        Style="{StaticResource GhostButtonStyle}" />
+                                <Button Content="СБРОСИТЬ"
+                                        Margin="8,0,0,0"
+                                        Command="{Binding ResetInstallDirCommand}"
+                                        Style="{StaticResource GhostButtonStyle}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- После запуска -->
+                    <Border Style="{StaticResource Card}" Padding="18,15,18,10" Margin="0,11,0,0">
+                        <StackPanel>
+                            <TextBlock Text="ПОСЛЕ ЗАПУСКА ИГРЫ" Style="{StaticResource SectionTitle}" />
+                            <TextBlock Margin="0,4,0,10"
+                                       Style="{StaticResource MutedText}"
+                                       Text="Что делать лаунчеру, когда Minecraft запустится." />
+
+                            <RadioButton GroupName="AfterLaunch"
+                                         Style="{StaticResource OptionRadio}"
+                                         IsChecked="{Binding CloseAfterLaunch, Mode=TwoWay}">
+                                <StackPanel>
+                                    <TextBlock Text="Закрывать лаунчер" FontSize="12" />
+                                    <TextBlock Text="Освобождает память, как раньше."
+                                               FontSize="10.5"
+                                               Margin="0,1,0,0"
+                                               Foreground="{StaticResource MutedBrush}" />
+                                </StackPanel>
+                            </RadioButton>
+
+                            <RadioButton GroupName="AfterLaunch"
+                                         Style="{StaticResource OptionRadio}"
+                                         IsChecked="{Binding HideAfterLaunch, Mode=TwoWay}">
+                                <StackPanel>
+                                    <TextBlock Text="Скрывать в трей" FontSize="12" />
+                                    <TextBlock Text="Значок возле часов, окно вернётся по двойному клику."
+                                               FontSize="10.5"
+                                               Margin="0,1,0,0"
+                                               TextWrapping="Wrap"
+                                               Foreground="{StaticResource MutedBrush}" />
+                                </StackPanel>
+                            </RadioButton>
+
+                            <RadioButton GroupName="AfterLaunch"
+                                         Style="{StaticResource OptionRadio}"
+                                         IsChecked="{Binding KeepOpenAfterLaunch, Mode=TwoWay}">
+                                <StackPanel>
+                                    <TextBlock Text="Ничего не делать" FontSize="12" />
+                                    <TextBlock Text="Окно лаунчера останется открытым."
+                                               FontSize="10.5"
+                                               Margin="0,1,0,0"
+                                               Foreground="{StaticResource MutedBrush}" />
+                                </StackPanel>
+                            </RadioButton>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Ярлык -->
+                    <Button Margin="0,11,0,2"
+                            Height="42"
+                            Content="СОЗДАТЬ ЯРЛЫК НА РАБОЧЕМ СТОЛЕ"
+                            Command="{Binding CreateShortcutCommand}"
+                            IsEnabled="{Binding CanCreateShortcut}"
+                            Style="{StaticResource GhostButtonStyle}" />
+
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Общий футер: статус и прогресс -->
+            <Border Grid.Row="4"
+                    Margin="0,12,0,0"
+                    Padding="0,12,0,0"
+                    BorderBrush="{StaticResource LineBrush}"
+                    BorderThickness="0,1,0,0">
                 <StackPanel>
                     <Grid>
-                        <TextBlock Text="ОПЕРАТИВНАЯ ПАМЯТЬ" Style="{StaticResource FieldLabel}" />
-                        <TextBlock Text="{Binding RamLabel}"
+                        <TextBlock Text="{Binding StatusText}"
+                                   Margin="0,0,52,0"
+                                   FontSize="11"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding ProgressLabel}"
                                    HorizontalAlignment="Right"
-                                   FontSize="13"
+                                   FontSize="11"
                                    FontWeight="SemiBold"
                                    Foreground="{StaticResource TextBrush}" />
                     </Grid>
-                    <Slider Margin="0,14,0,0"
-                            Minimum="1"
-                            Maximum="16"
-                            TickFrequency="1"
-                            IsSnapToTickEnabled="True"
-                            IsMoveToPointEnabled="True"
-                            Style="{StaticResource RamSlider}"
-                            Value="{Binding RamGb, Mode=TwoWay}" />
-                    <Grid Margin="2,4,0,0">
-                        <TextBlock Text="1 ГБ" FontSize="10" Foreground="{StaticResource MutedBrush}" />
-                        <TextBlock Text="16 ГБ"
-                                   FontSize="10"
-                                   HorizontalAlignment="Right"
-                                   Foreground="{StaticResource MutedBrush}" />
-                    </Grid>
+
+                    <ProgressBar Margin="0,8,0,0"
+                                 Minimum="0"
+                                 Maximum="100"
+                                 Value="{Binding ProgressValue, Mode=OneWay}"
+                                 Style="{StaticResource SlimProgressBar}" />
+
+                    <TextBlock Text="{Binding WarningText}"
+                               Margin="0,8,0,0"
+                               FontSize="10.5"
+                               Foreground="{StaticResource WarnBrush}"
+                               TextWrapping="Wrap"
+                               Visibility="{Binding HasWarning, Converter={StaticResource BoolToVis}}" />
+
+                    <Border Margin="0,9,0,0"
+                            Padding="10,8"
+                            Background="#1E110F"
+                            BorderBrush="#4A211B"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding ErrorText}"
+                                       Margin="0,0,10,0"
+                                       FontSize="10.5"
+                                       Foreground="{StaticResource DangerBrush}"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center" />
+                            <Button Grid.Column="1"
+                                    Content="ПОВТОРИТЬ"
+                                    Command="{Binding RetryCommand}"
+                                    VerticalAlignment="Top"
+                                    Style="{StaticResource GhostButtonStyle}"
+                                    Visibility="{Binding ShowRetry, Converter={StaticResource BoolToVis}}" />
+                        </Grid>
+                    </Border>
                 </StackPanel>
             </Border>
-        </StackPanel>
-
-        <!-- Запуск и прогресс -->
-        <StackPanel Grid.Row="2">
-            <Button Height="56"
-                    Content="{Binding PlayButtonText}"
-                    Command="{Binding PlayCommand}"
-                    IsEnabled="{Binding CanPlay}"
-                    Style="{StaticResource PlayButtonStyle}" />
-
-            <Grid Margin="0,16,0,0">
-                <TextBlock Text="{Binding StatusText}"
-                           Margin="0,0,56,0"
-                           FontSize="11.5"
-                           Foreground="{StaticResource MutedBrush}"
-                           TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding ProgressLabel}"
-                           HorizontalAlignment="Right"
-                           FontSize="11.5"
-                           FontWeight="SemiBold"
-                           Foreground="{StaticResource TextBrush}" />
-            </Grid>
-
-            <ProgressBar Margin="0,8,0,0"
-                         Minimum="0"
-                         Maximum="100"
-                         Value="{Binding ProgressValue, Mode=OneWay}"
-                         Style="{StaticResource SlimProgressBar}" />
-
-            <StackPanel Margin="0,12,0,0"
-                        Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
-                <TextBlock Text="{Binding ErrorText}"
-                           FontSize="11.5"
-                           Foreground="{StaticResource DangerBrush}"
-                           TextWrapping="Wrap" />
-                <Button Content="ПОВТОРИТЬ"
-                        Margin="0,10,0,0"
-                        HorizontalAlignment="Left"
-                        Command="{Binding RetryCommand}"
-                        Style="{StaticResource GhostButtonStyle}" />
-            </StackPanel>
-
-            <TextBlock Text="{Binding WarningText}"
-                       Margin="0,10,0,0"
-                       FontSize="11"
-                       Foreground="{StaticResource WarnBrush}"
-                       TextWrapping="Wrap"
-                       Visibility="{Binding HasWarning, Converter={StaticResource BoolToVis}}" />
-
-            <TextBlock Margin="0,14,0,0"
-                       FontSize="10"
-                       Foreground="#5A6172"
-                       TextTrimming="CharacterEllipsis">
-                <Run Text="Папка игры:" />
-                <Run Text="{Binding GameDirectory, Mode=OneWay}" />
-            </TextBlock>
-        </StackPanel>
+        </Grid>
     </Grid>
 </Window>

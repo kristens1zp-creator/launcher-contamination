@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using MyLauncher.Core;
 using MyLauncher.Models;
 
@@ -11,6 +12,7 @@ public static class SettingsStore
     {
         WriteIndented = true,
         PropertyNameCaseInsensitive = true,
+        Converters = { new JsonStringEnumConverter() },
     };
 
     public static Settings Load()
@@ -30,9 +32,15 @@ public static class SettingsStore
             }
 
             settings.Nickname = (settings.Nickname ?? string.Empty).Trim();
+            settings.InstallDir = (settings.InstallDir ?? string.Empty).Trim();
             settings.RamGb = settings.RamGb is >= AppConfig.MinRamGb and <= AppConfig.MaxRamGb
                 ? settings.RamGb
                 : AppConfig.DefaultRamGb;
+            if (!Enum.IsDefined(settings.AfterLaunch))
+            {
+                settings.AfterLaunch = AfterLaunchAction.Close;
+            }
+
             return settings;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
@@ -43,7 +51,7 @@ public static class SettingsStore
 
     public static void Save(Settings settings)
     {
-        AppPaths.EnsureRoot();
+        AppPaths.EnsureConfigRoot();
         var json = JsonSerializer.Serialize(settings, JsonOptions);
         var temp = AppPaths.SettingsFile + ".tmp";
         File.WriteAllText(temp, json);

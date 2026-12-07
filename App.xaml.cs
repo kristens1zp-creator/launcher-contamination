@@ -1,25 +1,24 @@
-using System.Windows;
 using System.Windows.Threading;
 
 namespace MyLauncher;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
-    protected override void OnStartup(StartupEventArgs e)
+    protected override void OnStartup(System.Windows.StartupEventArgs e)
     {
         base.OnStartup(e);
 
-        ShutdownMode = ShutdownMode.OnMainWindowClose;
+        ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose;
         DispatcherUnhandledException += OnDispatcherUnhandledException;
     }
 
     private static void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        MessageBox.Show(
+        System.Windows.MessageBox.Show(
             "Непредвиденная ошибка:\n\n" + e.Exception.Message,
-            "Minecraft Launcher",
-            MessageBoxButton.OK,
-            MessageBoxImage.Error);
+            "Contamination",
+            System.Windows.MessageBoxButton.OK,
+            System.Windows.MessageBoxImage.Error);
 
         e.Handled = true;
     }

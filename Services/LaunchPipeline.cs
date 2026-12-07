@@ -11,18 +11,20 @@ public sealed class LaunchPipeline
     private const double JavaWeight = 0.35;
     private const double ClientWeight = 0.60;
 
+    private readonly GamePaths _paths;
     private readonly ManifestService _manifests;
     private readonly JavaService _java;
     private readonly ClientService _client;
     private readonly GameLauncher _gameLauncher;
 
-    public LaunchPipeline()
+    public LaunchPipeline(GamePaths paths)
     {
+        _paths = paths;
         var downloader = new HttpDownloader();
-        _manifests = new ManifestService(downloader);
-        _java = new JavaService(downloader);
-        _client = new ClientService(downloader, _manifests);
-        _gameLauncher = new GameLauncher();
+        _manifests = new ManifestService(downloader, paths);
+        _java = new JavaService(downloader, paths);
+        _client = new ClientService(downloader, _manifests, paths);
+        _gameLauncher = new GameLauncher(paths);
     }
 
     public Manifest? Manifest { get; private set; }
@@ -92,8 +94,8 @@ public sealed class LaunchPipeline
         return process;
     }
 
-    private static bool HasLocalInstallation() =>
-        File.Exists(AppPaths.Javaw) && Directory.Exists(AppPaths.Client);
+    private bool HasLocalInstallation() =>
+        File.Exists(_paths.Javaw) && Directory.Exists(_paths.Client);
 
     private sealed class WeightedProgress : IProgress<StageProgress>
     {

@@ -9,14 +9,21 @@ namespace MyLauncher.Services;
 
 public sealed class GameLauncher
 {
+    private readonly GamePaths _paths;
+
+    public GameLauncher(GamePaths paths)
+    {
+        _paths = paths;
+    }
+
     public Process Start(string nickname, int ramGb, Manifest manifest)
     {
-        if (!File.Exists(AppPaths.Javaw))
+        if (!File.Exists(_paths.Javaw))
         {
-            throw new LauncherException("Не найдена Java: " + AppPaths.Javaw);
+            throw new LauncherException("Не найдена Java: " + _paths.Javaw);
         }
 
-        var clientDirectory = AppPaths.Client;
+        var clientDirectory = _paths.Client;
         if (!Directory.Exists(clientDirectory))
         {
             throw new LauncherException("Не найдена папка клиента: " + clientDirectory);
@@ -26,7 +33,7 @@ public sealed class GameLauncher
 
         var startInfo = new ProcessStartInfo
         {
-            FileName = AppPaths.Javaw,
+            FileName = _paths.Javaw,
             WorkingDirectory = clientDirectory,
             UseShellExecute = false,
             CreateNoWindow = false,

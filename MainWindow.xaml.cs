@@ -1,6 +1,9 @@
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using Microsoft.Win32;
+using MyLauncher.Services;
 using MyLauncher.ViewModels;
 
 namespace MyLauncher;
@@ -8,6 +11,7 @@ namespace MyLauncher;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
+    private readonly TrayService _tray;
 
     public MainWindow()
     {
@@ -16,7 +20,17 @@ public partial class MainWindow : Window
         _viewModel = new MainViewModel();
         DataContext = _viewModel;
 
-        Loaded += (_, _) => NickBox.Focus();
+        _tray = new TrayService(ShowFromTray, () => System.Windows.Application.Current.Shutdown());
+
+        _viewModel.HideRequested += (_, _) => HideToTray();
+        _viewModel.GameExited += (_, _) =>
+            _tray.ShowBalloon("Contamination", "Игра завершена. Можно запускать снова.");
+
+        Loaded += (_, _) =>
+        {
+            NickBox.Focus();
+            NickBox.SelectAll();
+        };
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -28,7 +42,51 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _viewModel.Shutdown();
+        _tray.Dispose();
         base.OnClosed(e);
+    }
+
+    private void BrowseFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Выберите папку для игры",
+            Multiselect = false,
+        };
+
+        var current = _viewModel.InstallDirDisplay;
+        if (Directory.Exists(current))
+        {
+            dialog.InitialDirectory = current;
+        }
+
+        if (dialog.ShowDialog(this) == true)
+        {
+            _viewModel.RequestInstallDir(dialog.FolderName);
+        }
+    }
+
+    private void HideToTray()
+    {
+        _tray.Visible = true;
+        ShowInTaskbar = false;
+        Hide();
+    }
+
+    private void ShowFromTray()
+    {
+        _tray.Visible = false;
+        ShowInTaskbar = true;
+        Show();
+
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        Activate();
+        Topmost = true;
+        Topmost = false;
     }
 
     private void TryEnableDarkTitleBar()
@@ -44,7 +102,7 @@ public partial class MainWindow : Window
             }
 
             // Цвет заголовка под фон окна (COLORREF: 0x00BBGGRR).
-            var captionColor = 0x00141A0E;
+            var captionColor = 0x000A0E0B;
             DwmSetWindowAttribute(handle, DwmCaptionColor, ref captionColor, sizeof(int));
         }
         catch (DllNotFoundException)
