@@ -5,7 +5,8 @@ namespace MyLauncher.Core;
 public static class AppConfig
 {
     /// <summary>Полный URL манифеста по умолчанию.</summary>
-    public const string ManifestUrl = "https://" + "https://github.com";
+    public const string ManifestUrl =
+    "https://github.com/kristens1zp-creator/launcher-contamination/releases/latest/download/manifest.json";
 
     /// <summary>Переменная окружения, переопределяющая URL манифеста.</summary>
     public const string ManifestUrlEnvVar = "MYLAUNCHER_MANIFEST_URL";

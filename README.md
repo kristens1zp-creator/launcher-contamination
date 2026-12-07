@@ -54,8 +54,9 @@ dotnet publish -c Release -r win-x64 --self-contained true ^
 
 ## URL манифеста
 
-По умолчанию используется константа `ManifestUrl` из `Core/AppConfig.cs`
-(сейчас там тестовое значение — замените его на прямой URL `manifest.json`).
+По умолчанию используется константа `ManifestUrl` из `Core/AppConfig.cs`:
+`https://github.com/kristens1zp-creator/launcher-contamination/releases/latest/download/manifest.json`
+(всегда ведёт на манифест последнего релиза).
 Переопределить адрес без пересборки можно так:
 
 1. переменная окружения `MYLAUNCHER_MANIFEST_URL`;
